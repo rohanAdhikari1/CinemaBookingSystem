@@ -12,6 +12,14 @@ export default defineConfig({
                 bunny('Instrument Sans', {
                     weights: [400, 500, 600],
                 }),
+                bunny('Khand', {
+                    weights: [500, 600, 700],
+                    subsets: ['latin', 'devanagari'],
+                }),
+                bunny('Mukta', {
+                    weights: [400, 500, 600],
+                    subsets: ['latin', 'devanagari'],
+                }),
             ],
         }),
         tailwindcss(),

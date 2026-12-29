@@ -6,3 +6,97 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 }
+
+/* Admin: colours come from the hall itself - velvet, the lit marquee board and printed ticket paper. */
+@theme inline {
+    --font-admin: 'Mukta', ui-sans-serif, system-ui, sans-serif;
+    --font-sign: 'Khand', 'Mukta', ui-sans-serif, system-ui, sans-serif;
+    --color-velvet: var(--velvet);
+    --color-velvet-deep: var(--velvet-deep);
+    --color-lightbox: var(--lightbox);
+    --color-floor: var(--floor);
+    --color-board: var(--board);
+    --color-ink: var(--ink);
+    --color-ink-soft: var(--ink-soft);
+    --color-rail: var(--rail);
+    --color-alert: var(--alert);
+}
+
+:root {
+    --velvet: #7d1224;
+    --velvet-deep: #560b18;
+    --lightbox: #fff6d6;
+    --floor: #efefec;
+    --board: #ffffff;
+    --ink: #1c1516;
+    --ink-soft: #625759;
+    --rail: #d6d2cf;
+    --alert: #b3151f;
+    --paper-0: #f4b8c1;
+    --paper-1: #f5d76b;
+    --paper-2: #a9d3b0;
+    --paper-3: #a5cbe8;
+    --paper-4: #f3b581;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --velvet-deep: #3d0812;
+        --floor: #151011;
+        --board: #211a1b;
+        --ink: #f5efed;
+        --ink-soft: #b3a6a6;
+        --rail: #403436;
+        --alert: #ff8a8a;
+    }
+}
+
+@utility curtain {
+    background-color: var(--velvet);
+    background-image:
+        linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent 30%, transparent 70%, rgb(0 0 0 / 0.5)),
+        repeating-linear-gradient(
+            to right,
+            rgb(0 0 0 / 0.42) 0,
+            rgb(255 255 255 / 0.05) 26px,
+            rgb(255 255 255 / 0.1) 38px,
+            rgb(0 0 0 / 0.12) 58px,
+            rgb(0 0 0 / 0.42) 84px
+        );
+}
+
+/* A ticket: the paper darkens from the left as seats sell, and the counterfoil is notched on the right. */
+@utility ticket {
+    --counterfoil: 3.75rem;
+    color: #1c1516;
+    background: linear-gradient(to right, color-mix(in srgb, var(--paper), #000 20%) var(--sold), var(--paper) 0);
+    mask:
+        radial-gradient(circle 6px at calc(100% - var(--counterfoil)) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+        radial-gradient(circle 6px at calc(100% - var(--counterfoil)) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+@utility control {
+    width: 100%;
+    border: 1px solid var(--ink-soft);
+    border-radius: var(--radius-xs);
+    background-color: var(--board);
+    padding-inline: --spacing(3);
+    color: var(--ink);
+
+    &::placeholder {
+        color: var(--ink-soft);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: -1px;
+    }
+
+    &[aria-invalid='true'] {
+        border-color: var(--alert);
+    }
+}

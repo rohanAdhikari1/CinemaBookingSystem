@@ -102,6 +102,17 @@ class Showtime extends Model
     }
 
     /**
+     * Scheduled shows that have not started yet.
+     *
+     * @param  Builder<Showtime>  $query
+     */
+    #[Scope]
+    protected function ahead(Builder $query): void
+    {
+        $query->where('status', ShowtimeStatus::Scheduled)->where('starts_at', '>', now());
+    }
+
+    /**
      * Scheduled shows whose booking window is open now.
      *
      * @param  Builder<Showtime>  $query

@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\MovieStatus;
-use App\Enums\ShowtimeStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\MovieFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -13,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * @property int $id
@@ -73,6 +73,11 @@ class Movie extends Model
         return $this->hasMany(Showtime::class);
     }
 
+    public function posterUrl(): ?string
+    {
+        return $this->poster_path === null ? null : Storage::disk('public')->url($this->poster_path);
+    }
+
     /**
      * @param  Builder<Movie>  $query
      */
@@ -92,9 +97,7 @@ class Movie extends Model
     {
         $query->published()
             ->where('release_date', '<=', today())
-            ->whereHas('showtimes', fn (Builder $showtimes) => $showtimes
-                ->where('status', ShowtimeStatus::Scheduled)
-                ->where('starts_at', '>', now()));
+            ->whereIn('id', Showtime::query()->ahead()->select('movie_id'));
     }
 
     /**
