@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\Relation;
 
 /**
  * @property int $id
@@ -102,6 +103,16 @@ class Showtime extends Model
     }
 
     /**
+     * Reservations that block a seat now: sold, or held by someone who is still paying.
+     *
+     * @return HasMany<SeatReservation, $this>
+     */
+    public function takenReservations(): HasMany
+    {
+        return $this->seatReservations()->taken();
+    }
+
+    /**
      * Scheduled shows that have not started yet.
      *
      * @param  Builder<Showtime>  $query
@@ -110,6 +121,37 @@ class Showtime extends Model
     protected function ahead(Builder $query): void
     {
         $query->where('status', ShowtimeStatus::Scheduled)->where('starts_at', '>', now());
+    }
+
+    /**
+     * Shows that use a hall at any point between two moments. Cancelled shows leave the hall free.
+     *
+     * @param  Builder<Showtime>  $query
+     */
+    #[Scope]
+    protected function overlapping(Builder $query, int $hallId, CarbonImmutable $from, CarbonImmutable $until): void
+    {
+        $query->where('hall_id', $hallId)
+            ->where('status', '!=', ShowtimeStatus::Cancelled)
+            ->where('starts_at', '<', $until)
+            ->where('ends_at', '>', $from);
+    }
+
+    /**
+     * Load what a ticket on the website shows: the hall and its seats, prices, and how many seats are taken.
+     *
+     * @param  Builder<Showtime>  $query
+     */
+    #[Scope]
+    protected function forDisplay(Builder $query): void
+    {
+        $query
+            ->with([
+                'hall' => fn (Relation $halls) => $halls->withCount(['seats' => fn (Builder $seats) => $seats->where('is_active', true)]),
+                'hall.cinema:id,name',
+                'prices',
+            ])
+            ->withCount('takenReservations as taken_count');
     }
 
     /**

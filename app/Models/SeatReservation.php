@@ -5,6 +5,8 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Database\Factories\SeatReservationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -58,5 +60,18 @@ class SeatReservation extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /**
+     * Seats nobody else can book now: sold, or held by someone who is still paying.
+     *
+     * @param  Builder<SeatReservation>  $query
+     */
+    #[Scope]
+    protected function taken(Builder $query): void
+    {
+        $query->where(fn (Builder $reservations) => $reservations
+            ->whereNull('expires_at')
+            ->orWhere('expires_at', '>', now()));
     }
 }

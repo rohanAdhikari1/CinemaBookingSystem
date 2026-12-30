@@ -2,13 +2,13 @@
     // Items without a route are dimmed. Add the route name once the page exists.
     $groups = [
         [
-            ['label' => __('Schedule'), 'icon' => 'calendar', 'route' => 'admin.dashboard'],
+            ['label' => __('Schedule'), 'icon' => 'calendar', 'route' => 'admin.dashboard', 'active' => ['admin.dashboard', 'admin.shows.*']],
             ['label' => __('Bookings'), 'icon' => 'ticket'],
             ['label' => __('Check-in'), 'icon' => 'qr-code'],
         ],
         [
             ['label' => __('Movies'), 'icon' => 'film', 'route' => 'admin.movies.index', 'active' => 'admin.movies.*'],
-            ['label' => __('Halls'), 'icon' => 'building'],
+            ['label' => __('Halls'), 'icon' => 'building', 'route' => 'admin.halls.index', 'active' => 'admin.halls.*'],
         ],
         [
             ['label' => __('Payments'), 'icon' => 'card'],

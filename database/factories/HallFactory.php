@@ -37,17 +37,20 @@ class HallFactory extends Factory
             $seats = [];
 
             foreach (range(1, $rows) as $row) {
+                $type = match (true) {
+                    $row === $rows => SeatType::Recliner,
+                    $row >= $rows - 2 => SeatType::Premium,
+                    default => SeatType::Standard,
+                };
+                $offset = intdiv((SeatType::Recliner->width() - $type->width()) * $seatsPerRow, 2);
+
                 foreach (range(1, $seatsPerRow) as $number) {
                     $seats[] = [
                         'row_label' => $rowLabels[$row - 1],
                         'number' => $number,
-                        'grid_x' => $number > intdiv($seatsPerRow, 2) ? $number + 1 : $number,
+                        'grid_x' => $offset + ($number - 1) * $type->width() + ($number > intdiv($seatsPerRow, 2) ? 3 : 1),
                         'grid_y' => $row,
-                        'type' => match (true) {
-                            $row === $rows => SeatType::Recliner,
-                            $row >= $rows - 2 => SeatType::Premium,
-                            default => SeatType::Standard,
-                        },
+                        'type' => $type,
                     ];
                 }
             }

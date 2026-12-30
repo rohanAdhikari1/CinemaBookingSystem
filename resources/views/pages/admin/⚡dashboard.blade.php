@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Showtime\CopyDay;
 use App\Enums\PaymentStatus;
 use App\Enums\ShowtimeStatus;
 use App\Models\Hall;
@@ -10,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -20,16 +22,26 @@ new #[Layout('layouts::admin')] #[Title('Schedule')] class extends Component
 {
     private const DAYS_SHOWN = 8;
 
+    private const OPENING_HOUR = 9;
+
+    private const CLOSING_HOUR = 23;
+
+    /** Shorter breaks between shows are not offered for a new show. */
+    private const SHORTEST_GAP_MINUTES = 45;
+
     /**
      * The chosen day as an AD date (Y-m-d). Empty means the next day that still has a show.
      */
     #[Url]
     public string $day = '';
 
+    /** @var array<int, string> Days to repeat the chosen day's shows on (Y-m-d) */
+    public array $copyTo = [];
+
     #[Computed]
     public function date(): CarbonImmutable
     {
-        if (Validator::make(['day' => $this->day], ['day' => 'required|date_format:Y-m-d'])->passes()) {
+        if (Validator::make(['day' => $this->day], ['day' => 'required|date_format:Y-m-d|after:-10 years|before_or_equal:+1 year'])->passes()) {
             return CarbonImmutable::parse($this->day)->startOfDay();
         }
 
@@ -43,23 +55,46 @@ new #[Layout('layouts::admin')] #[Title('Schedule')] class extends Component
     }
 
     /**
+     * The run of days around the chosen one, counted from today.
+     *
      * @return array<int, array{date: CarbonImmutable, shows: int}>
      */
     #[Computed]
     public function days(): array
     {
+        $daysAway = today()->diffInDays($this->date);
+
+        return $this->showsPerDay(today()->addDays((int) floor($daysAway / self::DAYS_SHOWN) * self::DAYS_SHOWN), self::DAYS_SHOWN);
+    }
+
+    /**
+     * The days the chosen day can be copied to.
+     *
+     * @return array<int, array{date: CarbonImmutable, shows: int}>
+     */
+    #[Computed]
+    public function copyDays(): array
+    {
+        return $this->showsPerDay($this->date->addDay()->max(today()), 7);
+    }
+
+    /**
+     * @return array<int, array{date: CarbonImmutable, shows: int}>
+     */
+    private function showsPerDay(CarbonImmutable $from, int $days): array
+    {
         $showsPerDay = Showtime::query()
             ->where('status', ShowtimeStatus::Scheduled)
-            ->where('starts_at', '>=', today())
-            ->where('starts_at', '<', today()->addDays(self::DAYS_SHOWN))
+            ->where('starts_at', '>=', $from)
+            ->where('starts_at', '<', $from->addDays($days))
             ->pluck('starts_at')
             ->countBy(fn (CarbonImmutable $startsAt) => $startsAt->toDateString());
 
-        return array_map(function (int $offset) use ($showsPerDay): array {
-            $date = today()->addDays($offset);
+        return array_map(function (int $offset) use ($from, $showsPerDay): array {
+            $date = $from->addDays($offset);
 
             return ['date' => $date, 'shows' => $showsPerDay->get($date->toDateString(), 0)];
-        }, range(0, self::DAYS_SHOWN - 1));
+        }, range(0, $days - 1));
     }
 
     /**
@@ -89,7 +124,7 @@ new #[Layout('layouts::admin')] #[Title('Schedule')] class extends Component
     }
 
     /**
-     * The hours the board covers, or null when the day has no shows.
+     * The hours the board covers, or null when the day has no shows and none can be added.
      *
      * @return array{start: CarbonImmutable, hours: int}|null
      */
@@ -98,16 +133,72 @@ new #[Layout('layouts::admin')] #[Title('Schedule')] class extends Component
     {
         $showtimes = $this->halls->flatMap->showtimes;
 
-        if ($showtimes->isEmpty()) {
+        if ($this->halls->isEmpty() || ($showtimes->isEmpty() && $this->date->isBefore(today()))) {
             return null;
         }
 
-        $start = $showtimes->min('starts_at')->startOfHour();
+        $opening = $this->date->setTime(self::OPENING_HOUR, 0);
+        $closing = $this->date->setTime(self::CLOSING_HOUR, 0);
+        $start = $opening->min($showtimes->min('starts_at') ?? $opening)->startOfHour();
 
         return [
             'start' => $start,
-            'hours' => (int) ceil($start->diffInMinutes($showtimes->max('ends_at')) / 60),
+            'hours' => (int) ceil($start->diffInMinutes($closing->max($showtimes->max('ends_at') ?? $closing)) / 60),
         ];
+    }
+
+    /**
+     * The free stretches of a hall's day that are long enough for a show and still ahead.
+     *
+     * @return array<int, array{from: CarbonImmutable, until: CarbonImmutable}>
+     */
+    public function gaps(Hall $hall): array
+    {
+        $gaps = [];
+        $freeFrom = $this->board['start']->max(now()->addMinute()->ceilMinutes(15));
+        $dayEnd = $this->board['start']->addHours($this->board['hours'])->min($this->date->addDay());
+
+        foreach ([...$hall->showtimes->map(fn (Showtime $showtime) => [$showtime->starts_at, $showtime->ends_at]), [$dayEnd, $dayEnd]] as [$startsAt, $endsAt]) {
+            if ($freeFrom->diffInMinutes($startsAt) >= self::SHORTEST_GAP_MINUTES) {
+                $gaps[] = ['from' => $freeFrom, 'until' => $startsAt];
+            }
+
+            $freeFrom = $freeFrom->max($endsAt);
+        }
+
+        return $gaps;
+    }
+
+    public function updatedDay(): void
+    {
+        $this->reset('copyTo');
+        $this->resetValidation();
+    }
+
+    public function copy(CopyDay $copyDay): void
+    {
+        $allowed = array_map(fn (array $day) => $day['date']->toDateString(), $this->copyDays);
+
+        $this->validate([
+            'copyTo' => ['required', 'array'],
+            'copyTo.*' => ['string', 'distinct', Rule::in($allowed)],
+        ], [
+            'copyTo.required' => __('Choose at least one day.'),
+            'copyTo.*.in' => __('Choose one of the days shown.'),
+        ]);
+
+        $result = $copyDay->handle($this->date, array_map(CarbonImmutable::parse(...), array_values($this->copyTo)));
+
+        $message = trans_choice('{0} No shows were copied.|{1} 1 show was copied.|[2,*] :count shows were copied.', $result['copied']);
+
+        if ($result['skipped'] > 0) {
+            $message .= ' '.trans_choice('{1} 1 was skipped because the hall is busy, the time has passed or the movie is not published.|[2,*] :count were skipped because the hall is busy, the time has passed or the movie is not published.', $result['skipped']);
+        }
+
+        session()->now('status', $message);
+        $this->reset('copyTo');
+        unset($this->days, $this->copyDays, $this->halls, $this->board);
+        $this->dispatch('day-copied');
     }
 
     #[Computed]
@@ -174,7 +265,10 @@ new #[Layout('layouts::admin')] #[Title('Schedule')] class extends Component
         </dl>
     </x-admin.page-header>
 
+    <x-admin.status />
+
     <div role="group" aria-label="{{ __('Choose a day') }}" class="-mx-4 flex overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <button type="button" wire:click="$set('day', '{{ $this->days[0]['date']->subDays(count($this->days))->toDateString() }}')" aria-label="{{ __('Earlier days') }}" title="{{ __('Earlier days') }}" class="grid w-11 shrink-0 place-items-center border-b-4 border-rail hover:bg-board focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"><x-ui.icon name="chevron-down" class="size-5 rotate-90" /></button>
         @foreach ($this->days as $day)
             @php($isChosen = $day['date']->isSameDay($this->date))
             <button
@@ -194,6 +288,38 @@ new #[Layout('layouts::admin')] #[Title('Schedule')] class extends Component
                 <span class="text-xs leading-4 text-ink-soft">{{ $day['shows'] > 0 ? trans_choice(':count show|:count shows', $day['shows']) : __('No shows') }}</span>
             </button>
         @endforeach
+        <button type="button" wire:click="$set('day', '{{ $this->days[0]['date']->addDays(count($this->days))->toDateString() }}')" aria-label="{{ __('Later days') }}" title="{{ __('Later days') }}" class="grid w-11 shrink-0 place-items-center border-b-4 border-rail hover:bg-board focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"><x-ui.icon name="chevron-down" class="size-5 -rotate-90" /></button>
+    </div>
+
+    <div x-data="{ copying: false }" x-on:day-copied.window="copying = false" class="-my-2 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+            @if (! $this->date->isBefore(today()))
+                <x-ui.button :href="route('admin.shows.create', ['day' => $this->date->toDateString()])">{{ __('Add show') }}</x-ui.button>
+            @endif
+            @if ($this->halls->flatMap->showtimes->isNotEmpty())
+                <button type="button" x-on:click="copying = ! copying" x-bind:aria-expanded="copying" class="h-11 font-semibold underline underline-offset-2">{{ __('Copy this day') }}</button>
+            @endif
+        </div>
+
+        <form wire:submit="copy" x-cloak x-show="copying" class="bg-board p-4 sm:p-5">
+            <fieldset>
+                <legend class="font-medium">{{ __('Repeat these shows, with the same times and prices, on') }}</legend>
+                <div class="mt-2.5 flex flex-wrap gap-2">
+                    @foreach ($this->copyDays as $target)
+                        <label wire:key="copy-{{ $target['date']->toDateString() }}" class="flex cursor-pointer flex-col items-center border border-ink-soft px-3.5 py-1.5 has-checked:border-ink has-checked:bg-ink has-checked:text-board has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+                            <input type="checkbox" wire:model="copyTo" value="{{ $target['date']->toDateString() }}" class="sr-only">
+                            <span class="font-semibold">@nepaliDate($target['date'], 'D, j F')</span>
+                            <span class="text-xs">{{ $target['shows'] > 0 ? trans_choice(':count show|:count shows', $target['shows']) : __('No shows') }}</span>
+                        </label>
+                    @endforeach
+                </div>
+            </fieldset>
+            @if ($errors->hasAny(['copyTo', 'copyTo.*'])) <p role="alert" class="mt-2 text-alert">{{ $errors->first('copyTo') ?: $errors->first('copyTo.*') }}</p> @endif
+            <div class="mt-4 flex items-center gap-3">
+                <x-ui.button type="submit" wire:loading.attr="disabled" wire:target="copy">{{ __('Copy shows') }}</x-ui.button>
+                <x-ui.button variant="secondary" x-on:click="copying = false">{{ __('Cancel') }}</x-ui.button>
+            </div>
+        </form>
     </div>
 
     <section aria-label="{{ __('Shows by hall') }}" wire:loading.class="opacity-60" wire:target="$set" class="bg-board">
@@ -228,8 +354,18 @@ new #[Layout('layouts::admin')] #[Title('Schedule')] class extends Component
                                 class="lg:absolute lg:top-3 lg:left-(--from) lg:w-(--length)"
                             />
                         @empty
-                            <p class="text-ink-soft lg:grid lg:h-full lg:place-items-center">{{ __('No shows in this hall.') }}</p>
+                            <p @class(['text-ink-soft lg:grid lg:h-full lg:place-items-center', 'lg:hidden' => $this->gaps($hall) !== []])>{{ __('No shows in this hall.') }}</p>
                         @endforelse
+
+                        @foreach ($this->gaps($hall) as $gap)
+                            <x-admin.free-slot
+                                wire:key="gap-{{ $hall->id }}-{{ $gap['from']->timestamp }}-{{ $gap['until']->timestamp }}"
+                                :$hall
+                                :from="$gap['from']"
+                                :until="$gap['until']"
+                                style="left: {{ $this->position($gap['from']) }}%; width: {{ $this->position($gap['until']) - $this->position($gap['from']) }}%"
+                            />
+                        @endforeach
 
                         @if (now()->between($this->board['start'], $this->board['start']->addHours($this->board['hours'])))
                             <div class="absolute inset-y-0 hidden w-0.5 bg-alert lg:block" style="left: {{ $this->position(now()) }}%"></div>

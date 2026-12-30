@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ShowtimeStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\HallFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -67,5 +68,17 @@ class Hall extends Model
     public function showtimes(): HasMany
     {
         return $this->hasMany(Showtime::class);
+    }
+
+    /**
+     * Whether anyone holds or has bought a seat for a show that has not finished.
+     */
+    public function hasTicketsForUpcomingShows(): bool
+    {
+        return $this->showtimes()
+            ->where('status', ShowtimeStatus::Scheduled)
+            ->where('ends_at', '>', now())
+            ->whereHas('seatReservations')
+            ->exists();
     }
 }

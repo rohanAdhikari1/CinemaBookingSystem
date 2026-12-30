@@ -75,6 +75,19 @@
         radial-gradient(circle 6px at calc(100% - var(--counterfoil)) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
 }
 
+/* A lit poster case on the wall. The lamp gets brighter when you point at it. */
+@utility poster-case {
+    border: 6px solid #2a2223;
+    background-color: #2a2223;
+    box-shadow: 0 0 34px rgb(255 236 170 / 0.2);
+    transition: box-shadow 200ms;
+
+    a:hover &,
+    a:focus-visible & {
+        box-shadow: 0 0 60px rgb(255 236 170 / 0.55);
+    }
+}
+
 [x-cloak] {
     display: none !important;
 }
@@ -98,5 +111,42 @@
 
     &[aria-invalid='true'] {
         border-color: var(--alert);
+    }
+}
+
+/* Colours match SeatType::colour(). */
+@utility seat {
+    border-radius: 0.4rem 0.4rem 0.15rem 0.15rem;
+    background-color: var(--seat, transparent);
+
+    &[data-type='standard'] {
+        --seat: #b3263b;
+        color: #fff;
+    }
+
+    &[data-type='premium'] {
+        --seat: #f5d76b;
+        color: #1c1516;
+    }
+
+    &[data-type='recliner'] {
+        --seat: #8fc0e6;
+        color: #1c1516;
+    }
+
+    &[data-type='sofa'] {
+        --seat: #86c79d;
+        color: #1c1516;
+    }
+
+    &[data-type='broken'] {
+        border: 1px solid var(--ink-soft);
+        background-image: repeating-linear-gradient(135deg, var(--ink-soft) 0 2px, transparent 2px 6px);
+        color: transparent;
+    }
+
+    &[data-type='gap'] {
+        border: 1px dashed var(--rail);
+        color: transparent;
     }
 }

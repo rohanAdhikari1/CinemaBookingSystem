@@ -83,9 +83,7 @@ new #[Layout('layouts::admin')] #[Title('Movies')] class extends Component
         <x-ui.button :href="route('admin.movies.create')">{{ __('Add movie') }}</x-ui.button>
     </x-admin.page-header>
 
-    @if (session('status'))
-        <p role="status" class="border-l-4 border-ink bg-lightbox px-4 py-2.5 font-medium text-[#1c1516]">{{ session('status') }}</p>
-    @endif
+    <x-admin.status />
 
     <div class="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div role="group" aria-label="{{ __('Show') }}" class="-mx-4 flex max-w-[100vw] overflow-x-auto px-4 sm:mx-0 sm:px-0">

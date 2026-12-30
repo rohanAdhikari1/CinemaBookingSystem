@@ -59,7 +59,7 @@ it('falls back to today when the day in the address is not a date', function (st
         ->test('pages::admin.dashboard')
         ->assertOk()
         ->assertSee(['Monday, 1 Baisakh', 'No shows are scheduled for this day.']);
-})->with(['text' => 'soon', 'impossible date' => '2025-02-31']);
+})->with(['text' => 'soon', 'impossible date' => '2025-02-31', 'Nepali calendar year' => '2083-01-01']);
 
 it('counts only sold seats, not seats on hold', function () {
     $booking = Booking::factory()->confirmed()->create();

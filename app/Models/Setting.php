@@ -27,4 +27,11 @@ class Setting extends Model
             'value' => 'json',
         ];
     }
+
+    public static function integer(string $key, int $default): int
+    {
+        $value = self::query()->where('key', $key)->first()?->value;
+
+        return is_numeric($value) ? (int) $value : $default;
+    }
 }

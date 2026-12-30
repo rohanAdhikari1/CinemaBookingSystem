@@ -61,6 +61,7 @@ class DemoSeeder extends Seeder
             'hold_minutes' => 10,
             'advance_booking_days' => 7,
             'booking_closes_minutes_before' => 15,
+            'cleaning_minutes' => 20,
         ];
 
         foreach ($settings as $key => $value) {

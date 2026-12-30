@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * @property int $id
  * @property int $hall_id
+ * @property string|null $section
  * @property string $row_label
  * @property int $number
  * @property int $grid_x
@@ -23,7 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['hall_id', 'row_label', 'number', 'grid_x', 'grid_y', 'type', 'is_active'])]
+#[Fillable(['hall_id', 'section', 'row_label', 'number', 'grid_x', 'grid_y', 'type', 'is_active'])]
 class Seat extends Model
 {
     /** @use HasFactory<SeatFactory> */
@@ -66,5 +67,21 @@ class Seat extends Model
     public function reservations(): HasMany
     {
         return $this->hasMany(SeatReservation::class);
+    }
+
+    /**
+     * @return HasMany<BookingItem, $this>
+     */
+    public function bookingItems(): HasMany
+    {
+        return $this->hasMany(BookingItem::class);
+    }
+
+    /**
+     * The name printed on a ticket, such as A12.
+     */
+    public function label(): string
+    {
+        return $this->row_label.$this->number;
     }
 }

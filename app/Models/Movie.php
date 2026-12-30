@@ -73,6 +73,24 @@ class Movie extends Model
         return $this->hasMany(Showtime::class);
     }
 
+    /**
+     * The running time in words, such as 2 h 5 min.
+     */
+    public function runningTime(): ?string
+    {
+        if ($this->duration_minutes === null) {
+            return null;
+        }
+
+        $hours = intdiv($this->duration_minutes, 60);
+        $minutes = $this->duration_minutes % 60;
+
+        return collect([
+            $hours > 0 ? trans_choice(':count h', $hours) : null,
+            $minutes > 0 ? trans_choice(':count min', $minutes) : null,
+        ])->filter()->join(' ');
+    }
+
     public function posterUrl(): ?string
     {
         return $this->poster_path === null ? null : Storage::disk('public')->url($this->poster_path);
